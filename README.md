@@ -12,3 +12,18 @@ Sample project for testing Choreo. Not a full implementation — components are 
 ## Cross-project dependency
 
 `order-api-service` → `pricing-service` (in `catalog-platform` repo)
+
+## Running locally
+
+Each component is a standalone Go module (Go 1.22+). Start the `catalog-platform`
+services first (`pricing-service` on :8082), then:
+
+```bash
+cd order-api-service  && PORT=8083 PRICING_SERVICE_URL=http://localhost:8082 go run .
+cd storefront-webapp   && PORT=9090 ORDER_API_URL=http://localhost:8083 go run .
+```
+
+Then open http://localhost:9090.
+
+Endpoints:
+- `GET /orders`, `POST /orders` `{"sku":"SKU-100","quantity":2}` (order-api-service)
