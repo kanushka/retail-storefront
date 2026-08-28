@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"fmt"
 	"html/template"
@@ -9,6 +10,8 @@ import (
 	"net/http"
 	"os"
 	"time"
+
+	"golang.org/x/oauth2/clientcredentials"
 )
 
 type order struct {
@@ -26,7 +29,51 @@ type orderRequest struct {
 }
 
 var orderAPIURL string
-var httpClient = &http.Client{Timeout: 5 * time.Second}
+var httpClient *http.Client
+
+// choreoAPIKeyTransport adds the Choreo-API-Key header required when calling
+// a component through a Choreo connection.
+type choreoAPIKeyTransport struct {
+	base   http.RoundTripper
+	apiKey string
+}
+
+func (t *choreoAPIKeyTransport) RoundTrip(req *http.Request) (*http.Response, error) {
+	if t.apiKey != "" {
+		req.Header.Set("Choreo-API-Key", t.apiKey)
+	}
+	return t.base.RoundTrip(req)
+}
+
+// newOrderAPIClient wires up the order-api-service-con connection declared in
+// .choreo/component.yaml when its env vars are present (i.e. running in Choreo),
+// otherwise falls back to a plain client hitting ORDER_API_URL for local dev.
+func newOrderAPIClient() (*http.Client, string) {
+	serviceURL := os.Getenv("CHOREO_ORDER_API_SERVICE_CON_SERVICEURL")
+	if serviceURL == "" {
+		url := os.Getenv("ORDER_API_URL")
+		if url == "" {
+			url = "http://localhost:8083"
+		}
+		return &http.Client{Timeout: 5 * time.Second}, url
+	}
+
+	consumerKey := os.Getenv("CHOREO_ORDER_API_SERVICE_CON_CONSUMERKEY")
+	consumerSecret := os.Getenv("CHOREO_ORDER_API_SERVICE_CON_CONSUMERSECRET")
+	tokenURL := os.Getenv("CHOREO_ORDER_API_SERVICE_CON_TOKENURL")
+	apiKey := os.Getenv("CHOREO_ORDER_API_SERVICE_CON_CHOREOAPIKEY")
+
+	oauthConfig := clientcredentials.Config{
+		ClientID:     consumerKey,
+		ClientSecret: consumerSecret,
+		TokenURL:     tokenURL,
+	}
+	client := oauthConfig.Client(context.Background())
+	client.Timeout = 5 * time.Second
+	client.Transport = &choreoAPIKeyTransport{base: client.Transport, apiKey: apiKey}
+
+	return client, serviceURL
+}
 
 const pageTmpl = `<!DOCTYPE html>
 <html>
@@ -81,10 +128,7 @@ func main() {
 	if port == "" {
 		port = "9090"
 	}
-	orderAPIURL = os.Getenv("ORDER_API_URL")
-	if orderAPIURL == "" {
-		orderAPIURL = "http://localhost:8083"
-	}
+	httpClient, orderAPIURL = newOrderAPIClient()
 
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, r *http.Request) { w.Write([]byte("ok")) })

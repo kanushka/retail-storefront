@@ -1,0 +1,6 @@
+schemaVersion: 1.1
+
+dependencies:
+  connectionReferences:
+    - name: order-api-service-con
+      resourceRef: service:/retail-storefront/order-api-service/v1/2ae24/PUBLIC
