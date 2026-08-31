@@ -27,3 +27,31 @@ Then open http://localhost:9090.
 
 Endpoints:
 - `GET /orders`, `POST /orders` `{"sku":"SKU-100","quantity":2}` (order-api-service)
+
+
+## Architecture
+
+```mermaid
+
+flowchart TB
+    subgraph P1["Project: retail-storefront"]
+        SW["storefront-webapp\n(Go + htmx, :9090)"]
+        OA["order-api-service\n(Go REST, :8083)"]
+        SW -->|"① intra-project\nHTTP call"| OA
+    end
+
+    subgraph P2["Project: catalog-platform"]
+        CW["catalog-webapp\n(Go + htmx, :9091)"]
+        PS["pricing-service\n(Go REST, :8082)"]
+        IS["inventory-service\n(Go REST, :8081)"]
+        CW -->|"② intra-project"| PS
+        CW -->|"③ intra-project"| IS
+        PS -->|"④ intra-project"| IS
+    end
+
+    OA -->|"⑤ CROSS-PROJECT\nvia Choreo connection"| PS
+
+    style P1 fill:#eef,stroke:#446
+    style P2 fill:#efe,stroke:#464
+    
+```
